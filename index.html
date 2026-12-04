@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Absensi Karyawan Kantor</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #f3f4f6;
+      margin: 0;
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      box-sizing: border-box;
+    }
+    .card {
+      background: #ffffff;
+      padding: 24px;
+      border-radius: 16px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+      width: 100%;
+      max-width: 380px;
+      box-sizing: border-box;
+    }
+    h2 {
+      margin: 0 0 14px;
+      color: #111827;
+      font-size: 20px;
+      text-align: center;
+    }
+    .gps-badge {
+      background: #eff6ff;
+      color: #1d4ed8;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      text-align: center;
+      margin-bottom: 16px;
+      line-height: 1.4;
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: #374151;
+      margin-bottom: 6px;
+    }
+    input, select {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      font-size: 16px;
+      margin-bottom: 16px;
+      box-sizing: border-box;
+      background: #fff;
+    }
+    button {
+      width: 100%;
+      padding: 14px;
+      background: #2563eb;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:disabled {
+      background: #9ca3af;
+      cursor: not-allowed;
+    }
+    #hasil {
+      margin-top: 16px;
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 14px;
+      display: none;
+      text-align: center;
+      line-height: 1.45;
+    }
+    .ok {
+      background: #dcfce7;
+      color: #166534;
+    }
+    .err {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Absensi Kehadiran Kantor</h2>
+    <div id="gpsStatus" class="gps-badge">Mendeteksi lokasi GPS Anda...</div>
+
+    <label for="jenis">Jenis Absen</label>
+    <select id="jenis">
+      <option value="MASUK">Absen MASUK</option>
+      <option value="PULANG">Absen PULANG</option>
+    </select>
+
+    <label for="nip">NIP Karyawan</label>
+    <input type="text" id="nip" placeholder="Contoh: EMP001" autocomplete="username" required>
+
+    <label for="pin">PIN Rahasia</label>
+    <input type="password" id="pin" inputmode="numeric" placeholder="Masukkan PIN Anda" autocomplete="current-password" required>
+
+    <button id="btnKirim" onclick="kirimAbsen()" disabled>Menunggu GPS...</button>
+    <div id="hasil"></div>
+  </div>
+
+  <script>
+    // GANTI DENGAN URL WEB APP (/exec) GOOGLE APPS SCRIPT ANDA:
+    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzkKb4lKrdTfO88qw8lsZB0sOCWLREbT1b1U7s9kQhaPIGLmeXgSqmnXp6oXP4BZWv3/exec";
+
+    let userLat = null;
+    let userLng = null;
+
+    window.onload = function () {
+      const savedNip = localStorage.getItem("saved_nip");
+      if (savedNip) {
+        document.getElementById("nip").value = savedNip;
+      }
+
+      if (!navigator.geolocation) {
+        updateGps("Browser tidak mendukung GPS.", false);
+        return;
+      }
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          userLat = pos.coords.latitude;
+          userLng = pos.coords.longitude;
+          updateGps("Lokasi GPS terkunci (akurasi ~" + Math.round(pos.coords.accuracy) + "m)", true);
+        },
+        () => {
+          updateGps("Gagal akses GPS. Izinkan akses lokasi di pengaturan browser/HP.", false);
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    };
+
+    function updateGps(msg, siap) {
+      const el = document.getElementById("gpsStatus");
+      const btn = document.getElementById("btnKirim");
+      el.innerText = msg;
+      if (siap) {
+        el.style.background = "#dcfce7";
+        el.style.color = "#166534";
+        btn.disabled = false;
+        btn.innerText = "Kirim Absensi";
+      } else {
+        el.style.background = "#fee2e2";
+        el.style.color = "#991b1b";
+        btn.disabled = true;
+      }
+    }
+
+    async function kirimAbsen() {
+      const nip = document.getElementById("nip").value.trim();
+      const pin = document.getElementById("pin").value.trim();
+      const jenis = document.getElementById("jenis").value;
+      const btn = document.getElementById("btnKirim");
+      const hasil = document.getElementById("hasil");
+
+      if (!nip || !pin) {
+        alert("Isi NIP dan PIN terlebih dahulu.");
+        return;
+      }
+
+      if (userLat === null || userLng === null) {
+        alert("Lokasi GPS belum terkunci.");
+        return;
+      }
+
+      localStorage.setItem("saved_nip", nip);
+      btn.disabled = true;
+      btn.innerText = "Memproses...";
+      hasil.style.display = "none";
+
+      try {
+        const res = await fetch(WEB_APP_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            nip: nip,
+            pin: pin,
+            jenis: jenis,
+            lat: userLat,
+            lng: userLng
+          })
+        });
+
+        const data = await res.json();
+        hasil.style.display = "block";
+        hasil.className = data.sukses ? "ok" : "err";
+        hasil.innerText = data.pesan;
+
+        if (data.sukses) {
+          document.getElementById("pin").value = "";
+        }
+      } catch (err) {
+        hasil.style.display = "block";
+        hasil.className = "err";
+        hasil.innerText = "Gagal mengirim data: " + err.message;
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "Kirim Absensi";
+      }
+    }
+  </script>
+</body>
+</html>
