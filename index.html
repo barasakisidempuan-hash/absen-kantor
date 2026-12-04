@@ -57,6 +57,7 @@
       margin-bottom: 16px;
       box-sizing: border-box;
       background: #fff;
+      color: #111827;
     }
     button {
       width: 100%;
@@ -103,8 +104,10 @@
       <option value="PULANG">Absen PULANG</option>
     </select>
 
-    <label for="nip">NIP Karyawan</label>
-    <input type="text" id="nip" placeholder="Contoh: EMP001" autocomplete="username" required>
+    <label for="nip">Pilih Nama Karyawan</label>
+    <select id="nip" required>
+      <option value="">Memuat daftar karyawan...</option>
+    </select>
 
     <label for="pin">PIN Rahasia</label>
     <input type="password" id="pin" inputmode="numeric" placeholder="Masukkan PIN Anda" autocomplete="current-password" required>
@@ -115,17 +118,45 @@
 
   <script>
     // GANTI DENGAN URL WEB APP (/exec) GOOGLE APPS SCRIPT ANDA:
-    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzbSLbSbkf0pSeU_PSg2mo4i_iYbT5uanCmvGcttf2CJWJZMhtxYWzEHOJTwZjf43ba/exec";
+    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzDsBlIQcDA_FjXC2_FfpERr8Qi2ENa3eXPXV7ICsLlGaQXybLMNRJIE0OGnL_sTm_j/exec";
 
     let userLat = null;
     let userLng = null;
 
     window.onload = function () {
-      const savedNip = localStorage.getItem("saved_nip");
-      if (savedNip) {
-        document.getElementById("nip").value = savedNip;
-      }
+      muatDaftarKaryawan();
+      ambilLokasiGPS();
+    };
 
+    async function muatDaftarKaryawan() {
+      const selectEl = document.getElementById("nip");
+      const savedNip = localStorage.getItem("saved_nip");
+
+      try {
+        const res = await fetch(WEB_APP_URL + "?action=getUsers");
+        const data = await res.json();
+
+        selectEl.innerHTML = '<option value="">-- Pilih Nama Anda --</option>';
+
+        if (data.sukses && Array.isArray(data.users)) {
+          data.users.forEach((u) => {
+            const opt = document.createElement("option");
+            opt.value = u.nip;
+            opt.textContent = `${u.nama} (${u.nip})`;
+            if (savedNip && savedNip === u.nip) {
+              opt.selected = true;
+            }
+            selectEl.appendChild(opt);
+          });
+        } else {
+          selectEl.innerHTML = '<option value="">Gagal memuat daftar karyawan</option>';
+        }
+      } catch (err) {
+        selectEl.innerHTML = '<option value="">Gagal memuat daftar</option>';
+      }
+    }
+
+    function ambilLokasiGPS() {
       if (!navigator.geolocation) {
         updateGps("Browser tidak mendukung GPS.", false);
         return;
@@ -142,7 +173,7 @@
         },
         { enableHighAccuracy: true, timeout: 10000 }
       );
-    };
+    }
 
     function updateGps(msg, siap) {
       const el = document.getElementById("gpsStatus");
@@ -167,11 +198,14 @@
       const btn = document.getElementById("btnKirim");
       const hasil = document.getElementById("hasil");
 
-      if (!nip || !pin) {
-        alert("Isi NIP dan PIN terlebih dahulu.");
+      if (!nip) {
+        alert("Silakan pilih nama Anda terlebih dahulu.");
         return;
       }
-
+      if (!pin) {
+        alert("Masukkan PIN Anda terlebih dahulu.");
+        return;
+      }
       if (userLat === null || userLng === null) {
         alert("Lokasi GPS belum terkunci.");
         return;
